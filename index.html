@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Freelance Money Planner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#17683f">
+<meta name="claude:search" content="Aplikasi budgeting amplop untuk freelancer. Pemasukan dibagi otomatis berdasarkan persentase, dengan dompet, pengeluaran, transfer, riwayat, mode gelap, dan backup JSON. Money planner, expense tracker.">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#dde7df;--card:#ecf2ea;--ink:#16291f;--mute:#4c6156;--line:#c2d1c6;--acc:#17683f;--on:#fff;--ok:#17683f;--warn:#855800;--bad:#b32d23;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#151b1a;--card:#1f2826;--ink:#e4ede9;--mute:#9aada6;--line:#34423e;--acc:#5fd3a2;--on:#08150f;--ok:#55d391;--warn:#f2bd2c;--bad:#ff7a6e;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#151b1a;--card:#1f2826;--ink:#e4ede9;--mute:#9aada6;--line:#34423e;--acc:#5fd3a2;--on:#08150f;--ok:#55d391;--warn:#f2bd2c;--bad:#ff7a6e;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 'Plus Jakarta Sans',system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:16px 16px 96px}
+header,.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font-size:18px}h2{font-size:16px;margin:24px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.total{margin-top:12px}.total b{display:block;font-size:34px;font-weight:800}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+small{color:var(--mute);display:block}b,td{font-variant-numeric:tabular-nums}
+.bar{height:10px;background:var(--line);border-radius:9px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%}
+.env b.big{font-size:22px;display:block}
+button,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-width:0}
+button{cursor:pointer;font-weight:600}.g{background:var(--ok);color:var(--on);border-color:var(--ok)}.r{background:var(--bad);color:var(--on);border-color:var(--bad)}.y{background:#f2bd2c;color:#241a00;border-color:#f2bd2c}
+.month{margin-top:12px}.month b{font-size:17px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.fab{position:fixed;right:16px;bottom:16px;margin-bottom:env(safe-area-inset-bottom,0px);box-shadow:0 6px 20px #0004;border-radius:99px;padding:14px 20px}
+li{list-style:none;padding:10px 0;border-bottom:1px solid var(--line)}ul{padding:0}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;width:min(94vw,440px);padding:16px}
+dialog::backdrop{background:#0008}
+label{display:block;margin-top:10px;font-size:13px;color:var(--mute)}label input,label select{width:100%;display:block}
+.line{display:flex;gap:6px;margin-top:8px}.line input{flex:1}.line .n{flex:0 0 120px}.line .p{flex:0 0 72px}
+#msg{color:var(--bad);margin-top:8px;font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Freelance Money Planner</h1><div class="row"><button id="theme">Tema</button><button class="y" data-act="settings">Pengaturan</button></div></header>
+<div id="app"></div>
+</main>
+<button class="fab g" data-act="tx">+ Tambah Transaksi</button>
+<dialog id="dlg"></dialog>
+<script>
+const KEY='fmp-v1',$=s=>document.querySelector(s),uid=()=>Math.random().toString(36).slice(2,9);
+const rp=n=>(n<0?'-':'')+'Rp'+Math.abs(Math.round(n)).toLocaleString('id-ID');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+function split(amount,cats){const a={};let used=0;cats.forEach(c=>{a[c.id]=Math.floor(amount*c.pct/100);used+=a[c.id]});const top=cats.reduce((x,y)=>y.pct>x.pct?y:x);a[top.id]+=amount-used;return a}
+function demo(){
+const wallets=['Bank Utama','E-Wallet','Rekening Tabungan','Uang Tunai'].map((name,i)=>({id:'w'+i,name,start:0}));
+const cats=[['Kebutuhan Pokok',40],['Operasional Kerja/Alat',15],['Belanja & Jajan Bebas',25],['Tabungan/Dana Darurat',20]].map((c,i)=>({id:'c'+i,name:c[0],pct:c[1]}));
+const t=today(),day=n=>t.slice(0,8)+String(Math.min(n,+t.slice(8))).padStart(2,'0');
+const tx=(type,amount,from,to,cat,d,note)=>({id:uid(),type,amount,from,to,cat,date:day(d),note,...(type=='in'?{alloc:split(amount,cats)}:{})});
+const pm=(()=>{const d=new Date(t.slice(0,8)+'15');d.setUTCMonth(d.getUTCMonth()-1);return d.toISOString().slice(0,8)+'15'})();
+return{wallets,cats,tx:[
+{...tx('in',2000000,null,'w0',null,1,'Proyek bulan lalu'),date:pm},
+{...tx('out',900000,'w0',null,'c0',1,'Belanja bulan lalu'),date:pm},
+tx('in',6000000,null,'w0',null,1,'Proyek landing page'),
+tx('in',2500000,null,'w1',null,2,'Desain logo'),
+tx('out',1200000,'w0',null,'c0',3,'Belanja bulanan'),
+tx('out',1450000,'w0',null,'c1',4,'Servis laptop'),
+tx('out',1800000,'w1',null,'c2',5,'Sneakers'),
+tx('move',1700000,'w0','w2',null,6,'Sisihkan tabungan'),
+tx('move',500000,'w0','w3',null,7,'Tarik tunai')]}}
+const valid=d=>d&&Array.isArray(d.wallets)&&d.wallets.length&&Array.isArray(d.cats)&&d.cats.length&&Array.isArray(d.tx)&&d.tx.every(t=>['in','out','move'].includes(t.type)&&t.amount>0&&typeof t.date=='string')&&[...d.wallets,...d.cats].every(x=>/^\w+$/.test(x.id))&&d.tx.every(t=>/^\w+$/.test(t.id));
+let S,fType='',month=today().slice(0,7);
+try{const d=JSON.parse(localStorage.getItem(KEY));S=valid(d)?d:demo()}catch(e){S=demo()}
+const shift=(m,n)=>{const[y,x]=m.split('-').map(Number);return new Date(Date.UTC(y,x-1+n,1)).toISOString().slice(0,7)};
+const monthName=m=>new Date(m+'-15').toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alertBox('Data gagal disimpan di browser ini. Export sekarang untuk backup.')}render()};
+const bal=id=>S.tx.reduce((s,t)=>s+(t.to==id?t.amount:0)-(t.from==id?t.amount:0),+S.wallets.find(w=>w.id==id).start);
+const total=()=>S.wallets.reduce((s,w)=>s+bal(w.id),0);
+const got=c=>S.tx.reduce((s,t)=>s+(t.alloc?.[c]||0),0);
+const used=c=>S.tx.reduce((s,t)=>s+(t.type=='out'&&t.cat==c?t.amount:0),0);
+const name=(list,id)=>esc(S[list].find(x=>x.id==id)?.name||'(dihapus)');
+function render(){
+const prev=shift(month,-1),sum=(type,m=month,cat)=>S.tx.filter(t=>t.type==type&&t.date.startsWith(m)&&(!cat||t.cat==cat)).reduce((s,t)=>s+t.amount,0);
+const max=Math.max(1,...S.cats.flatMap(c=>[sum('out',month,c.id),sum('out',prev,c.id)]));
+const bar=(v,col)=>`<div class="bar"><i style="width:${v/max*100}%;background:var(--${col})"></i></div>`;
+const free=total()-S.cats.reduce((s,c)=>s+got(c.id)-used(c.id),0);
+const list=S.tx.filter(t=>(!fType||t.type==fType)&&t.date.startsWith(month)).sort((a,b)=>b.date.localeCompare(a.date));
+$('#app').innerHTML=`<section class="card total"><small>Total saldo keseluruhan</small><b>${rp(total())}</b>${free?`<small>Belum masuk amplop: ${rp(free)}</small>`:''}</section>
+<div class="row month"><button data-act="prev" aria-label="Bulan sebelumnya">‹</button><b>${monthName(month)}</b><button data-act="next" aria-label="Bulan berikutnya">›</button></div>
+<div class="two"><div class="card"><small>Pemasukan</small><b style="color:var(--ok)">${rp(sum('in'))}</b></div><div class="card"><small>Pengeluaran</small><b style="color:var(--bad)">${rp(sum('out'))}</b></div></div>
+<h2>Rekap ${monthName(month)}</h2><div class="card"><small>Total keluar ${rp(sum('out'))}, bulan lalu ${rp(sum('out',prev))}</small>${S.cats.map(c=>`<div style="margin-top:12px"><div class="row"><span>${esc(c.name)}</span><b>${rp(sum('out',month,c.id))}</b></div>${bar(sum('out',month,c.id),'bad')}${bar(sum('out',prev,c.id),'mute')}<small>Bulan lalu ${rp(sum('out',prev,c.id))}</small></div>`).join('')}</div>
+<h2>Amplop budget (sisa keseluruhan)</h2><div class="grid">${S.cats.map(c=>{const g=got(c.id),left=g-used(c.id),r=g>0?left/g:0,col=left<0?'bad':r<.25?'warn':'ok';
+return`<div class="card env"><div class="row"><span>${esc(c.name)}</span><small>${c.pct}%</small></div><b class="big" style="color:var(--${col})">${rp(left)}</b><div class="bar"><i style="width:${left<0?100:r*100}%;background:var(--${col})"></i></div><small>${left<0?'Overbudget':col=='warn'?'Sisa menipis':'Aman'}, terkumpul ${rp(g)}</small></div>`}).join('')}</div>
+<div class="row"><h2>Dompet</h2><button class="g" data-act="wallet">+ Dompet</button></div><div class="grid">${S.wallets.map(w=>`<button class="card row" data-act="wallet" data-id="${w.id}"><span>${esc(w.name)}</span><b>${rp(bal(w.id))}</b></button>`).join('')}</div>
+<h2>Riwayat transaksi</h2><div class="line"><select id="ft">${[['','Semua tipe'],['in','Pemasukan'],['out','Pengeluaran'],['move','Transfer']].map(o=>`<option value="${o[0]}" ${fType==o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div>
+<ul>${list.map(t=>`<li class="row" style="flex-wrap:wrap"><div><span>${esc(t.note)||'Tanpa catatan'}</span><small>${esc(t.date)}, ${t.type=='in'?'ke '+name('wallets',t.to):t.type=='out'?name('wallets',t.from)+', '+name('cats',t.cat):name('wallets',t.from)+' ke '+name('wallets',t.to)}</small></div><div class="row"><b style="color:var(--${t.type=='in'?'ok':t.type=='out'?'bad':'mute'})">${t.type=='in'?'+':t.type=='out'?'-':''}${rp(t.amount)}</b><button class="y" data-act="edit" data-id="${t.id}">Edit</button><button class="r" data-act="del" data-id="${t.id}" aria-label="Hapus">✕</button></div></li>`).join('')||'<li>Belum ada transaksi di bulan ini.</li>'}</ul>`}
+const dlg=$('#dlg');
+const open=html=>{dlg.innerHTML=html+'<p id="msg" role="alert"></p>';if(!dlg.open)dlg.showModal()};
+const fail=t=>$('#msg').textContent=t;
+const alertBox=t=>open(`<p>${t}</p><button data-act="close">Tutup</button>`);
+const foot=(act,label,id='')=>`<div class="line"><button class="g" data-act="${act}" data-id="${id}">${label}</button><button class="y" data-act="close">Batal</button></div>`;
+const opts=list=>S[list].map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
+function txForm(type='in',old){
+open((old?`<b>Edit transaksi</b>`:`<div class="line">${[['in','Pemasukan'],['out','Pengeluaran'],['move','Transfer']].map(o=>`<button class="${type==o[0]?{in:'g',out:'r',move:'y'}[type]:''}" data-act="tx" data-id="${o[0]}">${o[1]}</button>`).join('')}</div>`)+`
+<label>Nominal (Rp)<input id="amt" inputmode="numeric" placeholder="1.500.000"></label>
+${type!='in'?`<label>Dari akun<select id="from">${opts('wallets')}</select></label>`:''}
+${type!='out'?`<label>Ke akun<select id="to">${opts('wallets')}</select></label>`:''}
+${type=='out'?`<label>Amplop<select id="cat">${opts('cats')}</select></label>`:''}
+<label>Tanggal<input id="date" type="date" value="${today()}"></label><label>Catatan / nama proyek<input id="note" maxlength="80"></label>`+foot('saveTx','Simpan transaksi',type));
+dlg.dataset.edit=old?.id||'';
+if(old)[['amt',old.amount],['from',old.from],['to',old.to],['cat',old.cat],['date',old.date],['note',old.note]].forEach(([k,v])=>{const el=$('#'+k);if(el&&v!=null&&(el.tagName!='SELECT'||[...el.options].some(o=>o.value==v)))el.value=v})}
+const minus=list=>{const keep=S.tx,low=()=>S.wallets.map(w=>Math.min(0,bal(w.id)));const a=low();S.tx=list;const b=low();S.tx=keep;return b.some((v,i)=>v<a[i])};
+const catRow=(c={id:uid(),name:'',pct:0})=>`<div class="line cat" data-id="${c.id}"><input value="${esc(c.name)}" placeholder="Nama amplop" aria-label="Nama amplop"><input class="p" type="number" min="0" max="100" value="${c.pct}" aria-label="Persen"><button class="r" data-act="rmCat" aria-label="Hapus">✕</button></div>`;
+const settings=()=>open(`<div class="row"><b>Pengaturan</b><button class="y" data-act="close">Tutup</button></div><label>Persentase amplop (total 100%, berlaku untuk pemasukan berikutnya)</label><div id="cats">${S.cats.map(catRow).join('')}</div>
+<div class="line"><button class="g" data-act="addCat">+ Amplop</button><button class="g" data-act="saveCats">Simpan persentase</button></div>
+<label>Backup</label><div class="line"><button class="g" data-act="export">Export JSON</button></div><label>Import JSON (menimpa data sekarang)<input id="file" type="file" accept=".json,application/json"></label>
+<label>Data</label><div class="line"><button class="r" data-act="reset">Reset ke contoh</button><button class="r" data-act="wipe">Mulai dari nol</button></div>`);
+let armed;
+const confirmTap=b=>{if(armed==b)return true;armed=b;b.textContent='Yakin?';return false};
+document.addEventListener('click',async e=>{
+const b=e.target.closest('[data-act]');if(!b)return;const{act,id}=b.dataset;
+if(act=='close')dlg.close();
+if(act=='tx')txForm(id||'in');
+if(act=='edit'){const t=S.tx.find(x=>x.id==id);txForm(t.type,t)}
+if(act=='prev'||act=='next'){month=shift(month,act=='prev'?-1:1);render()}
+if(act=='settings')settings();
+if(act=='saveTx'){const v=k=>$('#'+k)?.value||null,amount=+($('#amt').value.replace(/\D/g,'')),t={id:uid(),type:id,amount,from:v('from'),to:v('to'),cat:v('cat'),date:v('date'),note:v('note')||''};
+if(!amount)return fail('Isi nominal lebih dari 0.');if(!t.date)return fail('Pilih tanggal.');if(id=='move'&&t.from==t.to)return fail('Akun asal dan tujuan harus beda.');
+const old=S.tx.find(x=>x.id==dlg.dataset.edit);
+if(id=='in')t.alloc=old?(old.amount==amount?old.alloc:split(amount,Object.entries(old.alloc).map(([c,v])=>({id:c,pct:v/old.amount*100})))):split(amount,S.cats);
+if(old)t.id=old.id;const next=[...S.tx.filter(x=>x!=old),t];
+if(minus(next))return fail('Saldo dompet jadi minus. Cek nominal atau akunnya.');
+S.tx=next;month=t.date.slice(0,7);dlg.close();save()}
+if(act=='del'&&confirmTap(b)){const next=S.tx.filter(t=>t.id!=id);if(minus(next))return alertBox('Gak bisa dihapus, saldo dompet bakal minus.');S.tx=next;save()}
+if(act=='wallet'){const w=S.wallets.find(x=>x.id==id);open(`<b>${w?'Edit':'Tambah'} dompet</b><label>Nama<input id="wn" value="${esc(w?.name||'')}"></label><label>Saldo saat ini (Rp)<input id="wb" type="number" value="${w?bal(id):0}"></label>`+foot('saveW','Simpan dompet',id||'')+(w?`<div class="line"><button class="r" data-act="delW" data-id="${id}">Hapus dompet</button></div>`:''))}
+if(act=='saveW'){const n=$('#wn').value.trim(),v=Math.round(+$('#wb').value||0);if(!n)return fail('Nama dompet wajib diisi.');let w=S.wallets.find(x=>x.id==id);if(!w){w={id:uid(),start:0};S.wallets.push(w)}w.name=n;w.start+=v-bal(w.id);dlg.close();save()}
+if(act=='delW'){if(S.wallets.length<2||S.tx.some(t=>t.from==id||t.to==id))return fail('Dompet yang punya transaksi, atau satu-satunya dompet, tidak bisa dihapus.');if(confirmTap(b)){S.wallets=S.wallets.filter(w=>w.id!=id);dlg.close();save()}}
+if(act=='addCat')$('#cats').insertAdjacentHTML('beforeend',catRow());
+if(act=='rmCat')b.parentElement.remove();
+if(act=='saveCats'){const c=[...document.querySelectorAll('.cat')].map(r=>({id:r.dataset.id,name:r.children[0].value.trim(),pct:+r.children[1].value}));const s=c.reduce((a,x)=>a+x.pct,0);
+if(c.some(x=>!x.name||x.pct<0))return fail('Nama wajib diisi dan persen tidak boleh minus.');if(Math.abs(s-100)>.001)return fail('Total sekarang '+s+'%. Harus pas 100%.');S.cats=c;dlg.close();save()}
+if((act=='reset'||act=='wipe')&&confirmTap(b)){S=demo();if(act=='wipe'){S.tx=[]}dlg.close();save()}
+if(act=='export'){const filename='money-planner-'+today()+'.json',data=JSON.stringify(S,null,2);
+try{const d=window.claude?.use?await window.claude.use('downloads'):null;if(d)await d.save({filename,data});else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=filename;a.click()}}catch(err){fail('Export dibatalkan atau gagal.')}}});
+document.addEventListener('change',async e=>{const t=e.target;
+if(t.id=='ft'){fType=t.value;render()}
+if(t.id=='file'&&t.files[0]){try{const d=JSON.parse(await t.files[0].text());if(!valid(d))throw 0;S=d;dlg.close();save()}catch(err){fail('File bukan backup yang valid.')}}});
+$('#theme').onclick=()=>{const r=document.documentElement,dark=r.dataset.theme?r.dataset.theme=='dark':matchMedia('(prefers-color-scheme:dark)').matches;r.dataset.theme=dark?'light':'dark';try{localStorage.setItem(KEY+'-t',r.dataset.theme)}catch(e){}};
+try{const t=localStorage.getItem(KEY+'-t');if(t)document.documentElement.dataset.theme=t}catch(e){}
+render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
